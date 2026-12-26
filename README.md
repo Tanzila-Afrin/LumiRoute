@@ -130,4 +130,4 @@ willing to take a detour through lit areas.
 - Let headlights affect the planner's light model
 - Add a VR view with WebXR
 
-Built with [Three.js](https://threejs.org/) and AI assistance.
+Built with [Three.js](https://threejs.org/)
