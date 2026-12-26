@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LumiRoute: a robot car that plans around darkness</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;height:100vh;display:grid;grid-template-columns:270px 1fr;background:#07090d;color:#e8edf5;font:13px/1.45 system-ui,sans-serif;user-select:none}
+  aside{overflow:auto;padding:12px;background:#0f141d;border-right:1px solid #222c3c}
+  main{position:relative;min-height:0;overflow:hidden}
+  main canvas{position:absolute;inset:0;touch-action:none}
+  h1{font-size:19px;margin:0}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:#8292ab;margin:15px 0 6px}
+  button,select{font:inherit;background:#1a2333;color:#e8edf5;border:1px solid #2b374b;border-radius:6px;padding:6px 9px;margin:0 3px 5px 0;cursor:pointer}
+  button.on{background:#2f6fed;border-color:#2f6fed}
+  input[type=range]{width:100%}
+  table{width:100%;border-collapse:collapse}td,th{text-align:right;padding:2px 0}td:first-child,th:first-child{text-align:left}
+  #log{font:11px ui-monospace,monospace;color:#8292ab;max-height:120px;overflow:auto}
+  #mapLabel{position:absolute;right:12px;background:#000b;padding:2px 8px;border-radius:4px;pointer-events:none}
+  #dash{position:absolute;left:50%;top:10px;transform:translateX(-50%);display:flex;gap:18px;background:#000a;border:1px solid #ffffff22;border-radius:12px;padding:6px 18px;text-align:center;pointer-events:none;white-space:nowrap}
+  #dash b{display:block;font-size:20px}#dash span{font-size:10px;color:#9fb0c8}
+  #pad{position:absolute;left:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,48px);gap:5px}
+  #pad button{height:44px;margin:0;background:#000a;font-size:18px;touch-action:none}
+  @media(max-width:700px){body{height:auto;grid-template-columns:1fr;grid-template-rows:72vh auto}main{grid-row:1}#dash{gap:10px;padding:4px 10px}#dash b{font-size:15px}}
+  #intro{position:fixed;inset:0;z-index:10;overflow:auto;display:flex;padding:16px;background:radial-gradient(circle at 50% 0,#1b2a47ee,#05070df5 70%)}
+  #intro[hidden]{display:none}
+  .card{margin:auto;width:100%;max-width:640px;background:#0f141d;border:1px solid #2b374b;border-radius:16px;padding:24px;font-size:14px}
+  .card h1{font-size:30px}.card h2{margin-top:18px}.card ol{margin:0;padding-left:20px}
+  .keys{display:grid;grid-template-columns:auto 1fr;gap:5px 14px;margin:0}.keys dt{font:12px ui-monospace,monospace;color:#38e8c6}.keys dd{margin:0}
+  #start{display:block;width:100%;margin:20px 0 0;padding:12px;font-size:17px;font-weight:600;background:#2f6fed;border-color:#2f6fed}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="intro" role="dialog" aria-modal="true" aria-labelledby="introTitle">
+  <div class="card">
+    <h1 id="introTitle">LumiRoute</h1>
+    <p>A warehouse robot car that plans around darkness. A camera-guided robot needs to see, so the shortest route is not always the best one.</p>
+    <h2>How to play</h2>
+    <ol>
+      <li>Drive the car yourself, or press <b>Start autopilot</b>.</li>
+      <li>Compare the two routes: <b style="color:#ff9d42">orange is shortest</b>, <b style="color:#38e8c6">green is light-aware</b>.</li>
+      <li>Click the floor or map to set a new goal, drop a crate or switch off a lamp, and watch the robot plan again.</li>
+      <li>Try both day and night. The routes differ most at night.</li>
+    </ol>
+    <h2>Controls</h2>
+    <dl class="keys">
+      <dt>W A S D / arrows</dt><dd>Drive, steer and reverse (on-screen arrows on phones)</dd>
+      <dt>Space</dt><dd>Brake</dd>
+      <dt>N</dt><dd>Day or night</dd>
+      <dt>H</dt><dd>Headlights</dd>
+      <dt>C</dt><dd>Change camera</dd>
+      <dt>M</dt><dd>Swap the main view with the map</dd>
+      <dt>F / B</dt><dd>Horn / mute</dd>
+    </dl>
+    <button id="start">Start</button>
+  </div>
+</div>
+<aside>
+  <h1>LumiRoute</h1>
+  <div>Drive the robot car yourself, or let it find a well-lit route.</div>
+  <button id="help">How to play</button>
+  <h2>Time of day</h2>
+  <button id="day">☀ Day</button><button id="night" class="on">☾ Night</button>
+  <h2>Headlights (H)</h2>
+  <select id="lights"><option value="auto">Automatic</option><option value="on">On</option><option value="off">Off</option></select>
+  <h2>Sound</h2>
+  <button id="mute">Mute (B)</button><button id="horn">Horn (F)</button>
+  <input id="volume" type="range" min="0" max="1" step="0.05" value="0.6" aria-label="Volume">
+  <h2>Autopilot</h2>
+  <button id="go">Start autopilot</button><button id="restart">Restart</button><button id="new">New warehouse</button>
+  <div><small>W A S D or arrow keys drive. Space brakes.</small></div>
+  <h2>Click the floor or map to</h2>
+  <button data-tool="goal" class="on">Set goal</button><button data-tool="crate">Drop crate</button><button data-tool="lamp">Lamp on/off</button>
+  <h2>Camera (C)</h2>
+  <select id="view"><option value="chase">Chase camera</option><option value="cockpit">Robot camera</option><option value="orbit">Free orbit</option></select>
+  <button id="swap">Swap with map (M)</button>
+  <h2>Planner</h2>
+  <select id="mode"><option value="light">Drive the light-aware route</option><option value="short">Drive the shortest route</option></select>
+  <div>Darkness penalty <b id="penv">3</b></div><input id="penalty" type="range" min="0" max="8" step="0.5" value="3">
+  <table><thead><tr><th></th><th style="color:#ff9d42">Shortest</th><th style="color:#38e8c6">Light-aware</th></tr></thead><tbody id="compare"></tbody></table>
+  <h2>Graphics</h2>
+  <select id="quality"><option value="high">High (shadows)</option><option value="low">Low (faster)</option></select>
+  <h2>Log</h2>
+  <button id="csv">Export CSV</button><div id="log"></div>
+  <p><small>A simulation with simplified lighting and driving physics. There is no physical robot.</small></p>
+</aside>
+<main>
+  <div id="dash"></div>
+  <div id="mapLabel">Map</div>
+  <div id="pad">
+    <span></span><button data-key="up">▲</button><span></span>
+    <button data-key="left">◀</button><button data-key="down">▼</button><button data-key="right">▶</button>
+  </div>
+</main>
+<script src="planner.js"></script>
+<script src="sound.js"></script>
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+const { W, H, CELL, id, inside, makeWorld, lightMap, blockedCells, plan, measure } = globalThis.Planner;
+
+const { Sound } = globalThis;
+const $ = q => document.getElementById(q), host = document.querySelector("main");
+const toX = x => (x - (W - 1) / 2) * CELL, toZ = y => (y - (H - 1) / 2) * CELL;
+const toCell = (x, z) => ({ x: Math.round(x / CELL + (W - 1) / 2), y: Math.round(z / CELL + (H - 1) / 2) });
+const WIDE = W * CELL, DEEP = H * CELL;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+host.prepend(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color();
+scene.fog = new THREE.Fog(0, 22, 60);
+
+// ---------- Textures drawn in code ----------
+function texture(w, h, draw, repeatX = 1, repeatY = 1) {
+  const c = Object.assign(document.createElement("canvas"), { width: w, height: h });
+  draw(c.getContext("2d"), w, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeatX, repeatY);
+  t.anisotropy = 4;
+  return t;
+}
+const speckle = (g, w, h, base, n, shades) => {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < n; i++) { g.fillStyle = shades[i % shades.length]; g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2); }
+};
+const concrete = texture(256, 256, (g, w, h) => {
+  speckle(g, w, h, "#8b8d90", 5000, ["#7d8084", "#999b9e", "#85878b"]);
+  g.strokeStyle = "#63666b"; g.lineWidth = 2; g.strokeRect(0, 0, w, h);
+}, 10, 7);
+const cardboard = texture(128, 128, (g, w, h) => {
+  speckle(g, w, h, "#b98a55", 1200, ["#a97c4a", "#c49863"]);
+  g.fillStyle = "#d9c39a"; g.fillRect(w * 0.43, 0, w * 0.14, h);
+  g.fillStyle = "#f2efe6"; g.fillRect(12, 80, 36, 26);
+  g.fillStyle = "#222"; for (let x = 16; x < 44; x += 4) g.fillRect(x, 86, 2, 14);
+});
+const wood = texture(128, 128, (g, w, h) => {
+  speckle(g, w, h, "#9c6b3c", 900, ["#8a5c31", "#ad7b48"]);
+  g.strokeStyle = "#5e3d1f"; g.lineWidth = 10; g.strokeRect(5, 5, w - 10, h - 10);
+  g.beginPath(); g.moveTo(8, 8); g.lineTo(w - 8, h - 8); g.stroke();
+});
+const hazard = texture(64, 16, g => {
+  g.fillStyle = "#e8b923"; g.fillRect(0, 0, 64, 16); g.fillStyle = "#17191d";
+  for (let x = -16; x < 64; x += 16) { g.beginPath(); g.moveTo(x, 16); g.lineTo(x + 8, 16); g.lineTo(x + 24, 0); g.lineTo(x + 16, 0); g.fill(); }
+}, 24, 1);
+
+const mat = (color, extra) => new THREE.MeshStandardMaterial({ color, roughness: 0.65, metalness: 0.15, ...extra });
+function mesh(geo, material, x, y, z, parent = scene) {
+  const m = new THREE.Mesh(geo, material);
+  m.position.set(x, y, z); m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+const cyl = (r, h, s = 24) => new THREE.CylinderGeometry(r, r, h, s);
+
+// ---------- Building ----------
+const floor = mesh(new THREE.PlaneGeometry(WIDE + 2, DEEP + 2), mat(0xffffff, { map: concrete, roughness: 0.55 }), 0, 0, 0);
+floor.rotation.x = -Math.PI / 2; floor.castShadow = false;
+const windows = [];
+const wallMat = mat(0x8d96a5), trim = mat(0xffffff, { map: hazard });
+for (const [x, z, len, turn] of [[0, -DEEP / 2 - 1, WIDE + 2, 0], [0, DEEP / 2 + 1, WIDE + 2, 0], [-WIDE / 2 - 1, 0, DEEP + 2, 1], [WIDE / 2 + 1, 0, DEEP + 2, 1]]) {
+  const side = new THREE.Group();
+  side.position.set(x, 0, z); side.rotation.y = turn * Math.PI / 2; scene.add(side);
+  mesh(box(len, 3.2, 0.2), wallMat, 0, 1.6, 0, side);
+  mesh(box(len, 0.25, 0.24), trim, 0, 0.13, 0, side);
+  for (let p = -len / 2; p <= len / 2; p += len / 6) mesh(box(0.25, 3.5, 0.34), mat(0x3d4656), p, 1.75, 0, side);
+  for (let p = -len / 2 + len / 12; p < len / 2; p += len / 6) {
+    const glass = mesh(box(len / 6 - 1, 0.9, 0.24), mat(0x223044, { emissive: 0x9fd0ff }), p, 2.35, 0, side);
+    windows.push(glass.material);
+  }
+}
+// Painted lane lines and a charging bay at the start
+const paintMat = mat(0xe8c545, { roughness: 0.8 });
+for (const z of [-DEEP / 2 + 0.25, DEEP / 2 - 0.25]) mesh(box(WIDE, 0.008, 0.09), paintMat, 0, 0.005, z);
+for (const x of [-WIDE / 2 + 0.25, WIDE / 2 - 0.25]) mesh(box(0.09, 0.008, DEEP), paintMat, x, 0.005, 0);
+
+// ---------- Lighting ----------
+const sky = new THREE.HemisphereLight(0xdcecff, 0x55504a, 1);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2);
+sun.position.set(9, 18, 7); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -18, right: 18, top: 13, bottom: -13 });
+sun.shadow.bias = -0.0005;
+scene.add(sky, sun);
+
+// ---------- Robot car ----------
+const robot = new THREE.Group(); scene.add(robot);
+const orange = mat(0xf2871f, { roughness: 0.35, metalness: 0.45 }), dark = mat(0x171b22), chrome = mat(0xc8d2e4, { metalness: 0.9, roughness: 0.25 });
+mesh(box(0.62, 0.2, 0.92), orange, 0, 0.27, 0, robot);
+mesh(box(0.54, 0.16, 0.5), orange, 0, 0.45, -0.08, robot);
+mesh(box(0.46, 0.13, 0.04), mat(0x0d1b2a, { metalness: 0.8, roughness: 0.15 }), 0, 0.46, 0.19, robot);
+mesh(box(0.66, 0.09, 0.08), dark, 0, 0.2, 0.48, robot);
+mesh(box(0.66, 0.09, 0.08), dark, 0, 0.2, -0.48, robot);
+mesh(cyl(0.025, 0.28), chrome, 0, 0.66, -0.12, robot);
+mesh(box(0.22, 0.11, 0.12), chrome, 0, 0.83, -0.12, robot);
+mesh(cyl(0.035, 0.03), mat(0x111111, { emissive: 0x2277ff }), 0, 0.83, -0.05, robot).rotation.x = Math.PI / 2;
+const beacon = mesh(cyl(0.05, 0.08), mat(0xffaa22, { emissive: 0xff8800 }), 0.19, 0.58, -0.22, robot);
+const wheels = [], steering = [];
+for (const x of [-0.37, 0.37]) for (const z of [-0.3, 0.3]) {
+  const pivot = new THREE.Group(); pivot.position.set(x, 0.16, z); robot.add(pivot);
+  const wheel = new THREE.Group(); pivot.add(wheel);
+  mesh(cyl(0.16, 0.13), dark, 0, 0, 0, wheel).rotation.z = Math.PI / 2;
+  mesh(cyl(0.075, 0.14, 6), chrome, 0, 0, 0, wheel).rotation.z = Math.PI / 2;
+  wheels.push(wheel); if (z > 0) steering.push(pivot);
+}
+const headMat = mat(0x999999, { emissive: 0xfff6d8 }), tailMat = mat(0x550000, { emissive: 0xff1a1a });
+const beams = [];
+for (const x of [-0.2, 0.2]) {
+  mesh(box(0.12, 0.08, 0.03), headMat, x, 0.3, 0.475, robot);
+  mesh(box(0.12, 0.06, 0.03), tailMat, x, 0.3, -0.475, robot);
+  const spot = new THREE.SpotLight(0xfff3d0, 0, 14, 0.5, 0.55, 1);
+  spot.position.set(x, 0.34, 0.5); spot.target.position.set(x * 2, 0, 4);
+  robot.add(spot, spot.target); beams.push(spot);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 2.6, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfff3d0, transparent: true, opacity: 0.045, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+  cone.rotation.x = -Math.PI / 2; cone.position.set(x, 0.32, 1.8); robot.add(cone); beams.push(cone);
+}
+
+// ---------- Cameras, map overlay, routes ----------
+const chase = new THREE.PerspectiveCamera(55, 1, 0.1, 150);
+const orbitCam = new THREE.PerspectiveCamera(45, 1, 0.1, 150);
+orbitCam.position.set(0, 20, 19);
+const orbit = new OrbitControls(orbitCam, renderer.domElement);
+const mapCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 60);
+mapCam.position.set(0, 30, 0); mapCam.up.set(0, 0, -1); mapCam.lookAt(0, 0, 0);
+
+// The map shows exactly the light values the planner uses
+const paint = Object.assign(document.createElement("canvas"), { width: W, height: H });
+const lightTex = new THREE.CanvasTexture(paint);
+lightTex.colorSpace = THREE.SRGBColorSpace;
+const overlay = new THREE.Mesh(new THREE.PlaneGeometry(WIDE, DEEP), new THREE.MeshBasicMaterial({ map: lightTex, fog: false, toneMapped: false }));
+overlay.rotation.x = -Math.PI / 2; overlay.position.y = 0.02; overlay.visible = false;
+const mapMarker = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.4, 3), new THREE.MeshBasicMaterial({ color: 0xff5a1f, fog: false, toneMapped: false }));
+mapMarker.visible = false;
+const lines = new THREE.Group();
+const goalMark = new THREE.Group();
+mesh(new THREE.TorusGeometry(0.45, 0.06, 8, 32), mat(0x38e8c6, { emissive: 0x38e8c6 }), 0, 0.06, 0, goalMark).rotation.x = Math.PI / 2;
+goalMark.add(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 2.4, 32, 1, true),
+  new THREE.MeshBasicMaterial({ color: 0x38e8c6, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })));
+goalMark.children[1].position.y = 1.2;
+const startPad = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.7, 4), paintMat);
+startPad.rotation.set(-Math.PI / 2, 0, Math.PI / 4); startPad.position.y = 0.012;
+scene.add(overlay, mapMarker, lines, goalMark, startPad);
+
+const things = new THREE.Group(); scene.add(things);
+let lampLights = [];
+
+// ---------- State ----------
+let seed = 7, world, light, blocked, routes, route = [], step = 0, auto = false, tool = "goal", night = true;
+let speed = 0, steer = 0, battery = 100, driven = 0, elapsed = 0, replans = 0, bumps = 0, trace = [], events = [];
+let headlightsOn = false, mapIsMain = false, lastBump = 0;
+const keys = new Set();
+
+function log(text) {
+  events.unshift(`${elapsed.toFixed(1)}s  ${text}`);
+  $("log").replaceChildren(...events.slice(0, 40).map(t => Object.assign(document.createElement("div"), { textContent: t })));
+}
+
+// Racks with boxes. Instancing keeps this fast on computers without a graphics card.
+function instances(geo, material, places) {
+  const m = new THREE.InstancedMesh(geo, material, places.length), o = new THREE.Object3D(), c = new THREE.Color();
+  places.forEach(([x, y, z, sx = 1, sy = 1, sz = 1, shade = 1], i) => {
+    o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.updateMatrix(); m.setMatrixAt(i, o.matrix);
+    m.setColorAt(i, c.setScalar(shade));
+  });
+  m.castShadow = m.receiveShadow = true;
+  things.add(m);
+}
+function build() {
+  things.children.forEach(o => o.isInstancedMesh && o.dispose());
+  things.clear(); lampLights = [];
+  const posts = [], shelves = [], boxes = [], crates = [];
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const kind = world.wall[id(x, y)], px = toX(x), pz = toZ(y);
+      if (kind === 2) crates.push([px, 0.25, pz]);
+      if (kind !== 1) continue;
+      if (y % 3 === 0 || !world.wall[id(x, y - 1)] || !world.wall[id(x, y + 1)]) posts.push([px, 1, pz]);
+      for (let level = 0; level < 3; level++) {
+        shelves.push([px, 0.06 + level * 0.66, pz]);
+        const r = Math.sin(x * 12.9 + y * 78.2 + level * 37.7) * 43758.5 % 1, n = Math.abs(r);
+        if (n > 0.18) boxes.push([px, 0.09 + level * 0.66 + (0.25 + n * 0.25) / 2, pz, 0.8 + n * 0.18, 0.25 + n * 0.25, 0.85, 0.75 + n * 0.35]);
+      }
+    }
+  instances(box(0.07, 2, 0.07), mat(0x2457a8, { metalness: 0.6 }), posts);
+  instances(box(CELL, 0.05, CELL), mat(0xd9731a, { metalness: 0.5 }), shelves);
+  instances(box(0.45, 1, 0.45), mat(0xffffff, { map: cardboard }), boxes);
+  instances(box(0.5, 0.5, 0.5), mat(0xffffff, { map: wood }), crates);
+  for (const lamp of world.lamps) {
+    const x = toX(lamp.x), z = toZ(lamp.y);
+    mesh(cyl(0.02, 0.7, 6), dark, x, 3.55, z, things).castShadow = false;
+    mesh(new THREE.ConeGeometry(0.34, 0.24, 24, 1, true), mat(0x2a313d, { side: THREE.DoubleSide }), x, 3.14, z, things).castShadow = false;
+    const bulb = mesh(new THREE.SphereGeometry(0.12), mat(0x555555, { emissive: 0xffd98a }), x, 3.04, z, things);
+    bulb.castShadow = false;
+    const point = new THREE.PointLight(0xffd39a, 0, 9, 1.3);
+    point.position.set(x, 2.9, z); things.add(point);
+    lampLights.push({ lamp, point, bulb });
+  }
+}
+function applyTime() {
+  $("day").classList.toggle("on", !night); $("night").classList.toggle("on", night);
+  const back = night ? 0x05070d : 0xaecdea;
+  scene.background.set(back); scene.fog.color.set(back);
+  sky.intensity = night ? 0.22 : 1.3; sky.color.set(night ? 0x5a74b0 : 0xdcecff);
+  sun.intensity = night ? 0.06 : 2.1;
+  windows.forEach(m => { m.emissiveIntensity = night ? 0.06 : 0.9; m.color.set(night ? 0x0a1020 : 0x88aacc); });
+  for (const { lamp, point, bulb } of lampLights) {
+    point.intensity = lamp.on ? (night ? 9 : 1.5) : 0;
+    bulb.material.emissiveIntensity = lamp.on ? (night ? 2.5 : 0.7) : 0;
+  }
+}
+function refreshLight() {
+  light = lightMap(world, night ? 0.04 : 0.85);
+  const g = paint.getContext("2d");
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const v = light[id(x, y)];
+      g.fillStyle = `rgb(${18 + v * 165 | 0},${24 + v * 150 | 0},${40 + v * 105 | 0})`;
+      g.fillRect(x, y, 1, 1);
+    }
+  lightTex.needsUpdate = true;
+}
+function ribbon(path, color, width, y) {
+  if (!path) return;
+  const material = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, toneMapped: false });
+  for (let i = 1; i < path.length; i++) {
+    const a = new THREE.Vector3(toX(path[i - 1].x), y, toZ(path[i - 1].y)), b = new THREE.Vector3(toX(path[i].x), y, toZ(path[i].y));
+    const piece = new THREE.Mesh(box(width, 0.01, a.distanceTo(b)), material);
+    piece.position.copy(a).add(b).multiplyScalar(0.5); piece.lookAt(b); lines.add(piece);
+  }
+}
+function nearestFree(cell) {
+  let best = null, dist = Infinity;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const d = Math.hypot(x - cell.x, y - cell.y);
+      if (!blocked[id(x, y)] && d < dist) { best = { x, y }; dist = d; }
+    }
+  return best;
+}
+function replan(reason) {
+  blocked = blockedCells(world.wall);
+  const from = nearestFree(toCell(robot.position.x, robot.position.z)), t0 = performance.now();
+  const short = plan(blocked, light, from, world.goal, 0);
+  const lit = plan(blocked, light, from, world.goal, Number($("penalty").value));
+  const ms = performance.now() - t0;
+  routes = { short, light: lit };
+  route = routes[$("mode").value] || [];
+  step = 0;
+  lines.children.forEach(o => o.geometry.dispose()); lines.clear();
+  ribbon(short, 0xff9d42, 0.07, 0.03);
+  ribbon(lit, 0x38e8c6, 0.1, 0.035);
+  goalMark.position.set(toX(world.goal.x), 0, toZ(world.goal.y));
+  const a = measure(short, light), b = measure(lit, light);
+  const row = (name, f) => `<tr><td>${name}</td><td>${a ? f(a) : "-"}</td><td>${b ? f(b) : "-"}</td></tr>`;
+  $("compare").innerHTML = row("Length (m)", m => m.length.toFixed(1)) +
+    row("Average light", m => Math.round(m.light * 100) + "%") + row("In the dark", m => Math.round(m.dark * 100) + "%");
+  log(route.length ? `${reason}: planned in ${ms.toFixed(1)} ms` : `${reason}: no route to the goal`);
+}
+function setAuto(on) {
+  auto = on;
+  $("go").textContent = on ? "Stop autopilot" : "Start autopilot";
+}
+function place() {
+  robot.position.set(toX(world.start.x), 0, toZ(world.start.y));
+  robot.rotation.y = Math.PI / 2;
+  startPad.position.set(robot.position.x, 0.012, robot.position.z);
+  speed = steer = 0; battery = 100; driven = elapsed = replans = bumps = 0; trace = []; events = [];
+  setAuto(false);
+}
+function newWorld() {
+  world = makeWorld(seed); place(); refreshLight(); build(); applyTime(); replan("New warehouse " + seed);
+}
+function setNight(value) {
+  if (night === value) return;
+  night = value; Sound.click(); applyTime(); refreshLight(); replan(night ? "Night" : "Day");
+}
+
+// ---------- Controls ----------
+const intro = $("intro");
+function showIntro(open) {
+  intro.hidden = !open;
+  document.querySelector("aside").inert = document.querySelector("main").inert = open;
+  if (open) { keys.clear(); setAuto(false); speed = 0; Sound.drive(0); $("start").focus(); }
+  else document.activeElement.blur();
+}
+$("start").onclick = () => { Sound.start(); showIntro(false); };
+$("help").onclick = () => showIntro(true);
+addEventListener("pointerdown", Sound.start, true);
+addEventListener("keydown", Sound.start, true);
+function mute() {
+  const off = Sound.toggleMute();
+  $("mute").textContent = off ? "Unmute (B)" : "Mute (B)"; $("mute").classList.toggle("on", off);
+}
+$("mute").onclick = mute;
+$("horn").onclick = Sound.horn;
+$("volume").oninput = e => Sound.setVolume(Number(e.target.value));
+$("day").onclick = () => setNight(false);
+$("night").onclick = () => setNight(true);
+$("go").onclick = () => {
+  if (!auto) { replan("Autopilot on"); setAuto(true); } else { setAuto(false); log("Autopilot off"); }
+};
+$("restart").onclick = () => { place(); replan("Restart"); };
+$("new").onclick = () => { seed++; newWorld(); };
+$("swap").onclick = () => { mapIsMain = !mapIsMain; };
+$("mode").onchange = () => replan("Route choice changed");
+$("penalty").oninput = e => { $("penv").textContent = e.target.value; replan("Penalty changed"); };
+$("quality").onchange = () => {
+  const high = $("quality").value === "high";
+  renderer.shadowMap.enabled = high;
+  renderer.setPixelRatio(high ? Math.min(devicePixelRatio, 1.5) : 0.75);
+  renderer.setSize(host.clientWidth, host.clientHeight);
+  scene.traverse(o => o.material && [o.material].flat().forEach(m => m.needsUpdate = true));
+};
+for (const b of document.querySelectorAll("[data-tool]"))
+  b.onclick = () => { tool = b.dataset.tool; document.querySelectorAll("[data-tool]").forEach(x => x.classList.toggle("on", x === b)); };
+// Buttons and lists give up focus so that the driving keys keep working
+document.querySelector("aside").addEventListener("click", e => e.target.tagName === "BUTTON" && e.target !== $("help") && e.target.blur());
+document.querySelector("aside").addEventListener("change", e => e.target.blur());
+
+const DRIVE = { ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", Space: "brake" };
+addEventListener("keydown", e => {
+  if (!intro.hidden) return;
+  if (/INPUT|SELECT/.test(e.target.tagName) || e.ctrlKey || e.metaKey) return;
+  if (DRIVE[e.code]) { keys.add(DRIVE[e.code]); e.preventDefault(); return; }
+  if (e.repeat) return;
+  if (e.code === "KeyB") mute();
+  if (e.code === "KeyF") Sound.horn();
+  if (e.code === "KeyH") Sound.click();
+  if (e.code === "KeyH") $("lights").value = headlightsOn ? "off" : "on";
+  if (e.code === "KeyN") setNight(!night);
+  if (e.code === "KeyM") mapIsMain = !mapIsMain;
+  if (e.code === "KeyC") $("view").value = { chase: "cockpit", cockpit: "orbit", orbit: "chase" }[$("view").value];
+});
+addEventListener("keyup", e => keys.delete(DRIVE[e.code]));
+addEventListener("blur", () => keys.clear());
+for (const b of document.querySelectorAll("#pad button")) {
+  b.onpointerdown = e => { e.preventDefault(); keys.add(b.dataset.key); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys.delete(b.dataset.key);
+}
+$("csv").onclick = () => {
+  const text = ["time_s,x_m,z_m,speed_ms,light,battery,headlights,mode", ...trace].join("\n");
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text])), download: "lumiroute-trace.csv" });
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+// ---------- Screens ----------
+function screens() {
+  const w = host.clientWidth, h = host.clientHeight, iw = Math.min(400, w * 0.36);
+  return { big: { x: 0, y: 0, w, h }, small: { x: w - iw - 12, y: 12, w: iw, h: iw * 0.68 } };   // y from the bottom
+}
+function chaseSpot(forward) {
+  const x = robot.position.x - forward.x * 2.8, z = robot.position.z - forward.z * 2.8;
+  const cx = THREE.MathUtils.clamp(x, -WIDE / 2 - 0.6, WIDE / 2 + 0.6), cz = THREE.MathUtils.clamp(z, -DEEP / 2 - 0.6, DEEP / 2 + 0.6);
+  return look.set(cx, 2.3 + Math.hypot(x - cx, z - cz) * 0.8, cz);
+}
+const driverCam = () => ({ chase, cockpit: chase, orbit: orbitCam })[$("view").value];
+function render(area, isMap) {
+  let cam = driverCam();
+  if (isMap) {
+    cam = mapCam;
+    const aspect = area.w / area.h, half = Math.max(DEEP / 2 + 1.2, (WIDE / 2 + 1.2) / aspect);
+    Object.assign(cam, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
+  } else cam.aspect = area.w / area.h;
+  cam.updateProjectionMatrix();
+  overlay.visible = mapMarker.visible = isMap;
+  const glow = headlightsOn && night && !isMap && $("view").value !== "cockpit";
+  beams.forEach(b => { if (!b.isLight) b.visible = glow; });
+  const fog = scene.fog; if (isMap) scene.fog = null;
+  renderer.setScissor(area.x, area.y, area.w, area.h);
+  renderer.setViewport(area.x, area.y, area.w, area.h);
+  renderer.render(scene, cam);
+  scene.fog = fog;
+}
+
+const ray = new THREE.Raycaster(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
+let down;
+renderer.domElement.onpointerdown = e => down = [e.clientX, e.clientY];
+renderer.domElement.onpointerup = e => {
+  if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;   // that was a drag
+  const r = renderer.domElement.getBoundingClientRect(), { big, small } = screens();
+  const x = e.clientX - r.left, y = r.height - (e.clientY - r.top);
+  const inSmall = x >= small.x && x <= small.x + small.w && y >= small.y && y <= small.y + small.h;
+  const area = inSmall ? small : big, isMap = inSmall !== mapIsMain;
+  ray.setFromCamera(new THREE.Vector2((x - area.x) / area.w * 2 - 1, (y - area.y) / area.h * 2 - 1), isMap ? mapCam : driverCam());
+  if (isMap) render(area, true);                     // make sure the map camera matches this screen
+  if (!ray.ray.intersectPlane(ground, hit)) return;
+  const c = toCell(hit.x, hit.z);
+  if (!inside(c.x, c.y)) return;
+  if (tool === "goal") {
+    if (blocked[id(c.x, c.y)]) { Sound.error(); return log("That spot is too close to an obstacle"); }
+    world.goal = c; Sound.click(); replan("New goal");
+  } else if (tool === "crate") {
+    const me = toCell(robot.position.x, robot.position.z);
+    if (Math.hypot(c.x - me.x, c.y - me.y) < 4) { Sound.error(); return log("Too close to the robot"); }
+    for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]])
+      if (inside(c.x + dx, c.y + dy) && !world.wall[id(c.x + dx, c.y + dy)]) world.wall[id(c.x + dx, c.y + dy)] = 2;
+    replans++; Sound.crate(); build(); applyTime(); replan("Crate detected");
+  } else {
+    const near = l => Math.hypot(l.x - c.x, l.y - c.y);
+    const lamp = world.lamps.filter(l => near(l) < 5).sort((p, q) => near(p) - near(q))[0];
+    if (!lamp) return log("Click closer to a lamp");
+    lamp.on = !lamp.on; replans++; Sound.click(); applyTime(); refreshLight(); replan(lamp.on ? "Lamp on" : "Lamp off");
+  }
+};
+
+// ---------- Driving ----------
+const towards = (v, target, rate) => v < target ? Math.min(target, v + rate) : Math.max(target, v - rate);
+// Is the car body at this pose clear of racks, crates and walls?
+function clear(x, z, yaw) {
+  const sin = Math.sin(yaw), cos = Math.cos(yaw);
+  for (const side of [-0.4, 0, 0.4])
+    for (const front of [-0.5, 0, 0.5]) {
+      const c = toCell(x + cos * side + sin * front, z - sin * side + cos * front);
+      if (!inside(c.x, c.y) || world.wall[id(c.x, c.y)]) return false;
+    }
+  return true;
+}
+function drive(dt, now) {
+  const manual = ["up", "down", "left", "right", "brake"].some(k => keys.has(k));
+  if (manual && auto) { setAuto(false); log("Manual control"); }
+  const before = robot.position.clone();
+  if (auto && step < route.length) {
+    const p = route[step], dx = toX(p.x) - robot.position.x, dz = toZ(p.y) - robot.position.z;
+    const d = Math.hypot(dx, dz);
+    speed = towards(speed, 2, 3 * dt);
+    const move = speed * dt;
+    if (d <= move) { robot.position.set(toX(p.x), 0, toZ(p.y)); step++; }
+    else { robot.position.x += dx / d * move; robot.position.z += dz / d * move; }
+    let turn = 0;
+    if (d > 0.05) {
+      const diff = Math.atan2(dx, dz) - robot.rotation.y;
+      turn = Math.atan2(Math.sin(diff), Math.cos(diff));
+      robot.rotation.y += turn * Math.min(1, dt * 9);
+    }
+    steer = towards(steer, Math.max(-0.5, Math.min(0.5, turn)), 3 * dt);
+    if (step === route.length) { setAuto(false); speed = 0; log(`Goal reached after ${driven.toFixed(1)} m`); Sound.goal(); }
+  } else {
+    // Car-like model: throttle, brake, reverse, and turning that depends on speed
+    const up = keys.has("up"), back = keys.has("down");
+    if (keys.has("brake")) speed = towards(speed, 0, 8 * dt);
+    else if (up && battery > 0) speed = towards(speed, 3.5, (speed < 0 ? 7 : 2.6) * dt);
+    else if (back && battery > 0) speed = towards(speed, -1.5, (speed > 0 ? 6 : 2) * dt);
+    else speed = towards(speed, 0, 2 * dt);
+    steer = towards(steer, ((keys.has("left") ? 1 : 0) - (keys.has("right") ? 1 : 0)) * 0.55, 2.4 * dt);
+    const yaw = robot.rotation.y + speed / 0.6 * Math.tan(steer) * dt;
+    const x = robot.position.x + Math.sin(yaw) * speed * dt, z = robot.position.z + Math.cos(yaw) * speed * dt;
+    if (clear(x, z, yaw)) { robot.position.set(x, 0, z); robot.rotation.y = yaw; }
+    else {
+      if (Math.abs(speed) > 0.6 && now - lastBump > 1000) { bumps++; lastBump = now; Sound.bump(); log("Bump! Obstacle hit"); }
+      speed = -speed * 0.25;
+    }
+  }
+  return robot.position.distanceTo(before);
+}
+
+// ---------- Frame loop ----------
+let last = performance.now(), sample = 0, hud = 0;
+const spot = new THREE.Vector3(), look = new THREE.Vector3();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  const c = toCell(robot.position.x, robot.position.z), here = inside(c.x, c.y) ? light[id(c.x, c.y)] : 0;
+  const choice = $("lights").value;
+  headlightsOn = choice === "on" || (choice === "auto" && (night || here < 0.3));
+  beams.forEach(b => { if (b.isLight) b.intensity = headlightsOn ? (night ? 9 : 4) : 0; });
+  headMat.emissiveIntensity = headlightsOn ? 3 : 0.05;
+  tailMat.emissiveIntensity = keys.has("down") || keys.has("brake") ? 3 : headlightsOn ? 0.8 : 0.1;
+  beacon.material.emissiveIntensity = auto ? 1.5 + Math.sin(now / 120) * 1.4 : 0.15;
+
+  const moved = drive(dt, now);
+  Sound.drive(speed);
+  if (moved > 0.0005) {
+    elapsed += dt; driven += moved; sample += dt;
+    battery = Math.max(0, battery - moved * (headlightsOn ? 0.45 : 0.3));
+    if (sample >= 0.25) {
+      sample = 0;
+      trace.push([elapsed.toFixed(2), robot.position.x.toFixed(2), robot.position.z.toFixed(2), speed.toFixed(2), here.toFixed(2), battery.toFixed(1), headlightsOn ? 1 : 0, auto ? "auto" : "manual"].join(","));
+    }
+  }
+  wheels.forEach(w => w.rotation.x += speed * dt / 0.16);
+  steering.forEach(p => p.rotation.y = steer);
+  mapMarker.position.set(robot.position.x, 2.6, robot.position.z);
+  mapMarker.rotation.set(Math.PI / 2, 0, -robot.rotation.y);
+
+  const view = $("view").value, forward = spot.set(Math.sin(robot.rotation.y), 0, Math.cos(robot.rotation.y));
+  orbit.enabled = view === "orbit" && !mapIsMain;
+  if (view === "chase") {
+    chaseSpot(forward);
+    chase.position.lerp(look, chase.position.distanceTo(look) > 6 ? 1 : Math.min(1, dt * 6));
+    look.copy(robot.position).addScaledVector(forward, 1.6); look.y = 0.35;
+    chase.lookAt(look);
+  } else if (view === "cockpit") {
+    chase.position.copy(robot.position).addScaledVector(forward, 0.05); chase.position.y = 0.95;
+    look.copy(robot.position).addScaledVector(forward, 4); look.y = 0.45;
+    chase.lookAt(look);
+  } else orbit.update();
+
+  if (++hud % 6 === 0) $("dash").innerHTML = [["SPEED", (Math.abs(speed) * 3.6).toFixed(1) + " km/h"], ["GEAR", speed < -0.05 ? "R" : speed > 0.05 ? "D" : "N"],
+    ["BATTERY", battery.toFixed(0) + "%"], ["LIGHTS", headlightsOn ? "ON" : "off"], ["MODE", auto ? "AUTO" : "MANUAL"], ["DRIVEN", driven.toFixed(1) + " m"], ["BUMPS", bumps]]
+    .map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("");
+
+  const { big, small } = screens();
+  renderer.setScissorTest(true);
+  render(big, mapIsMain);
+  render(small, !mapIsMain);
+  $("mapLabel").textContent = mapIsMain ? "Driver view" : "Map: light the planner sees";
+  $("mapLabel").style.bottom = small.h + 16 + "px";
+});
+new ResizeObserver(() => renderer.setSize(host.clientWidth, host.clientHeight)).observe(host);
+newWorld();
+$("quality").onchange();
+showIntro(true);
+</script>
+</body>
+</html>
