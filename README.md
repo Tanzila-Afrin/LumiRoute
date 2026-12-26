@@ -130,7 +130,4 @@ willing to take a detour through lit areas.
 - Let headlights affect the planner's light model
 - Add a VR view with WebXR
 
-## 🙏 Credits
-
-Inspired by Azizul Abedin Azmi's ARES Rover Lab (path planning with replanning).
 Built with [Three.js](https://threejs.org/) and AI assistance.
