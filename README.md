@@ -48,12 +48,13 @@ simulation, so treat it as an example rather than a general result.
 
 ## 📸 Screenshots
 
-<div align="center">
-<img src="docs/night.png" alt="LumiRoute at night, with the robot, shortest route, light-aware route, and map" width="90%">
-</div>
+| Daytime chase view | Robot camera |
+|:---:|:---:|
+| <img src="docs/day.png" alt="LumiRoute warehouse in daytime" width="100%"> | <img src="docs/robot-camera.png" alt="LumiRoute view from the robot camera" width="100%"> |
 
-The screenshot shows the chase camera, automatic headlights, orange shortest route,
-green light-aware route, and the top-down light map.
+| Free orbit view | Night view |
+|:---:|:---:|
+| <img src="docs/free-orbit.png" alt="LumiRoute free orbit camera" width="100%"> | <img src="docs/night.png" alt="LumiRoute warehouse at night" width="100%"> |
 
 ## 🎬 Demo
 
