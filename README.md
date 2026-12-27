@@ -11,8 +11,6 @@ A browser-based 3D simulation of a warehouse robot car that weighs **light** as 
 ![Planner](https://img.shields.io/badge/Planner-A*-38e8c6)
 ![Build](https://img.shields.io/badge/Build_step-none-2f6fed)
 
-**[Open the live demo](https://tanzila-afrin.github.io/LumiRoute/)**
-
 <img src="docs/night.png" alt="Night view of LumiRoute showing the robot, routes, and map" width="90%">
 
 </div>
@@ -55,12 +53,6 @@ simulation, so treat it as an example rather than a general result.
 | Free orbit view | Night view |
 |:---:|:---:|
 | <img src="docs/free-orbit.png" alt="LumiRoute free orbit camera" width="100%"> | <img src="docs/night.png" alt="LumiRoute warehouse at night" width="100%"> |
-
-## 🎬 Demo
-
-<div align="center">
-<img src="docs/demo.gif" alt="LumiRoute demo showing autopilot and route comparison" width="90%">
-</div>
 
 ## 🚀 Getting started
 
