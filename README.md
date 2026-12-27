@@ -55,15 +55,11 @@ simulation, so treat it as an example rather than a general result.
 The screenshot shows the chase camera, automatic headlights, orange shortest route,
 green light-aware route, and the top-down light map.
 
-## 🎬 Demo video
+## 🎬 Demo
 
 <div align="center">
-<video src="docs/demo.webm" controls muted width="90%">
-  <a href="docs/demo.webm">Watch the LumiRoute demo</a>
-</video>
+<img src="docs/demo.gif" alt="LumiRoute demo showing autopilot and route comparison" width="90%">
 </div>
-
-[Watch the demo directly](docs/demo.webm)
 
 ## 🚀 Getting started
 
