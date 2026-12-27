@@ -70,15 +70,6 @@ from the jsDelivr CDN.
 node --test test.mjs   # run the planner tests
 ```
 
-## 🌐 Live demo
-
-The project is designed for GitHub Pages:
-
-**[https://tanzila-afrin.github.io/LumiRoute/](https://tanzila-afrin.github.io/LumiRoute/)**
-
-To enable it on GitHub, open **Settings → Pages**, select **Deploy from a branch**,
-and choose the repository's default branch with `/ (root)` as the folder.
-
 ## 🎮 Controls
 
 | Action | Key |
