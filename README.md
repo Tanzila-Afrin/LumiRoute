@@ -11,7 +11,9 @@ A browser-based 3D simulation of a warehouse robot car that weighs **light** as 
 ![Planner](https://img.shields.io/badge/Planner-A*-38e8c6)
 ![Build](https://img.shields.io/badge/Build_step-none-2f6fed)
 
-<img src="docs/night.png" alt="Night view: the robot car with headlights on, showing both planned routes" width="90%">
+**[Open the live demo](https://tanzila-afrin.github.io/LumiRoute/)**
+
+<img src="docs/night.png" alt="Night view of LumiRoute showing the robot, routes, and map" width="90%">
 
 </div>
 
@@ -46,29 +48,47 @@ simulation, so treat it as an example rather than a general result.
 
 ## 📸 Screenshots
 
-| Start page | Day mode |
-|:---:|:---:|
-| <img src="docs/start.png" alt="Start page with instructions"> | <img src="docs/day.png" alt="Warehouse in daylight"> |
+<div align="center">
+<img src="docs/night.png" alt="LumiRoute at night, with the robot, shortest route, light-aware route, and map" width="90%">
+</div>
+
+The screenshot shows the chase camera, automatic headlights, orange shortest route,
+green light-aware route, and the top-down light map.
+
+## 🎬 Demo video
 
 <div align="center">
-<img src="docs/map.png" alt="Top-down map of light and shadow with the robot camera inset" width="80%">
+<video src="docs/demo.webm" controls muted width="90%">
+  <a href="docs/demo.webm">Watch the LumiRoute demo</a>
+</video>
 </div>
+
+[Watch the demo directly](docs/demo.webm)
 
 ## 🚀 Getting started
 
-No installation or build step. Download the project and double-click `index.html`.
-An internet connection is needed to load Three.js.
+No installation or build step is required. Open [`index.html`](index.html) directly,
+or serve the project locally:
+
+```bash
+python -m http.server 4173
+```
+
+Then visit `http://localhost:4173`. An internet connection is needed to load Three.js
+from the jsDelivr CDN.
 
 ```bash
 node --test test.mjs   # run the planner tests
 ```
 
-<details>
-<summary><b>Deploy to Vercel</b></summary>
+## 🌐 Live demo
 
-Push the folder to GitHub, import the repository in Vercel, choose the framework **Other**
-and leave the build command empty.
-</details>
+The project is designed for GitHub Pages:
+
+**[https://tanzila-afrin.github.io/LumiRoute/](https://tanzila-afrin.github.io/LumiRoute/)**
+
+To enable it on GitHub, open **Settings → Pages**, select **Deploy from a branch**,
+and choose the repository's default branch with `/ (root)` as the folder.
 
 ## 🎮 Controls
 
